@@ -1776,6 +1776,71 @@
     `;
   }
 
+  // ============================================================================
+  // 7. ORGANON OF MEDICINE (294 APHORISMS) & PHATAK / COWPERTHWAITE HELPERS (v1.2.0)
+  // ============================================================================
+  let _organonCache = null;
+
+  window.openOrganonModal = async function () {
+    const m = document.getElementById("organonModalBackdrop");
+    if (!m) return;
+    m.style.display = "flex";
+    const body = document.getElementById("organon-modal-body");
+    if (!body) return;
+    if (!_organonCache) {
+      body.innerHTML = `<div style="text-align:center;padding:30px;color:#64748b;">Loading Organon of Medicine (294 Aphorisms)...</div>`;
+      try {
+        const res = await fetch("/static/mm/organon.json");
+        if (res.ok) _organonCache = await res.json();
+      } catch (e) {}
+    }
+    window.renderOrganonList();
+  };
+
+  window.closeOrganonModal = function () {
+    const m = document.getElementById("organonModalBackdrop");
+    if (m) m.style.display = "none";
+  };
+
+  window.renderOrganonList = function () {
+    const body = document.getElementById("organon-modal-body");
+    if (!body) return;
+    if (!_organonCache || !Array.isArray(_organonCache)) {
+      body.innerHTML = `<div style="text-align:center;padding:24px;color:#b91c1c;">Organon data unavailable offline until loaded once.</div>`;
+      return;
+    }
+    const q = (document.getElementById("organon-search-input")?.value || "").trim().toLowerCase();
+    const filtered = _organonCache.filter(item => {
+      if (!q) return true;
+      return String(item.aphorism || "").toLowerCase().includes(q) || String(item.text || "").toLowerCase().includes(q);
+    });
+    const slice = filtered.slice(0, 60);
+    if (slice.length === 0) {
+      body.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">No aphorisms match "${esc(q)}".</div>`;
+      return;
+    }
+    body.innerHTML = slice.map(item => `
+      <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:10px;background:#fff;">
+        <div style="font-weight:800;font-size:13px;color:#1d4ed8;margin-bottom:6px;">§ Aphorism ${esc(item.aphorism)}</div>
+        <div style="font-size:13px;line-height:1.65;color:#1e293b;white-space:pre-wrap;">${esc(item.text)}</div>
+      </div>
+    `).join("") + (filtered.length > 60 ? `<div style="text-align:center;font-size:12px;color:#64748b;padding:8px;">Showing first 60 of ${filtered.length} matching aphorisms. Type an aphorism number or keyword to narrow down.</div>` : "");
+  };
+
+  window.renderStructuredMMEntry = function (container, entry, sourceLabel) {
+    if (!container || !entry) return;
+    const raw = String(entry.text || "");
+    const formatted = esc(raw)
+      .replace(/\[([^\]]+)\]/g, '<div style="margin-top:12px;margin-bottom:4px;font-weight:800;color:#0f766e;font-size:13.5px;border-bottom:1px solid #e2e8f0;padding-bottom:2px;">$1</div>')
+      .replace(/=== ([^=]+) ===/g, '<div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:6px;">$1</div>');
+    container.innerHTML = `
+      <div style="padding:4px 2px;">
+        <div style="font-size:11.5px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:8px;">${esc(sourceLabel)}</div>
+        <div style="font-size:13.5px;line-height:1.7;color:#1e293b;white-space:pre-wrap;">${formatted}</div>
+      </div>
+    `;
+  };
+
   // Boot on DOM ready
   function bootClinicSyncModule() {
     // Register PWA Service Worker for full offline app shell + DB/MM caching

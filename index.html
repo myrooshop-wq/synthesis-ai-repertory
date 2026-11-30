@@ -1327,7 +1327,7 @@
     <div class="brand">
       <div class="brand-logo">S</div>
       <div>
-        <div class="brand-title">Synthesis English 2.0 — AI Repertory Engine <span style="font-size: 11px; background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 10px; font-weight: 800; vertical-align: middle; margin-left: 4px;">v1.1.0</span></div>
+        <div class="brand-title">Synthesis English 2.0 — AI Repertory Engine <span style="font-size: 11px; background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 10px; font-weight: 800; vertical-align: middle; margin-left: 4px;">v1.2.0</span></div>
         <div class="brand-subtitle">180,386 Rubrics • 1.15 Million Remedy Links • Zero Hallucination Mode</div>
       </div>
     </div>
@@ -1608,11 +1608,14 @@
               <span id="mmLibCountBadge" style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;">790 Remedies</span>
             </div>
             <div style="font-size: 12px; color: #64748b; font-weight: 500;">
-              Study Boericke, Allen Keynotes, Kent Lectures, Nash Leaders &amp; Clarke Dictionary
+              Study Boericke, Allen Keynotes, Kent Lectures, Nash Leaders, Clarke, Phatak, Cowperthwaite &amp; Organon
             </div>
           </div>
         </div>
-        <div class="modal-close" onclick="closeMMLibraryModal()"><i class="fa-solid fa-xmark"></i></div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn btn-outline" onclick="openOrganonModal()" style="padding: 5px 10px; font-size: 12px; font-weight: 700; background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8;"><i class="fa-solid fa-scroll"></i> Organon (294)</button>
+          <div class="modal-close" onclick="closeMMLibraryModal()"><i class="fa-solid fa-xmark"></i></div>
+        </div>
       </div>
 
       <!-- Book Filter Tabs Bar -->
@@ -1717,6 +1720,14 @@
         <button class="mm-tab-btn" id="btn-tab-clarke" onclick="switchMMAuthorTab('clarke')">
           <i class="fa-solid fa-book-atlas"></i> Clarke Dictionary
           <span class="mm-badge-cache ready" id="badge-clarke">Ready</span>
+        </button>
+        <button class="mm-tab-btn" id="btn-tab-phatak" onclick="switchMMAuthorTab('phatak')">
+          <i class="fa-solid fa-notes-medical"></i> Phatak MM
+          <span class="mm-badge-cache ready" id="badge-phatak">Ready</span>
+        </button>
+        <button class="mm-tab-btn" id="btn-tab-cowperthwaite" onclick="switchMMAuthorTab('cowperthwaite')">
+          <i class="fa-solid fa-highlighter"></i> Cowperthwaite
+          <span class="mm-badge-cache ready" id="badge-cowperthwaite">Ready</span>
         </button>
       </div>
       <!-- Modal Content Body -->
@@ -4045,6 +4056,7 @@ function cycleWeight(badge, id) {
         if (!entry) {
           // Check static files (cleanAbbr first, then slug2 with hyphen)
           const candidates = [slug1, slug2];
+          if (info.clarke_slug) candidates.unshift(info.clarke_slug);
           if (info.clarke && info.clarke.name) {
             candidates.push(info.clarke.name.toLowerCase().replace(/[^a-z0-9]/g, ''));
           }
@@ -4081,6 +4093,38 @@ function cycleWeight(badge, id) {
           renderClarkeContent(body, entry);
         } else {
           body.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b;">Clarke's Dictionary entry not available for <strong>${escapeHtml(fullName)}</strong>.</div>`;
+        }
+      }
+
+      // 6. PHATAK & COWPERTHWAITE (v1.2.0 On-Demand + Cache)
+      else if (author === 'phatak' || author === 'cowperthwaite') {
+        const slug = (author === 'phatak' ? info.phatak_slug : info.cowperthwaite_slug) || cleanAbbr;
+        const cacheKey = `${author}_${slug}`;
+        const badge = document.getElementById(`badge-${author}`);
+        let entry = await getMMFromStore(cacheKey);
+        if (!entry) {
+          const candidates = Array.from(new Set([slug, cleanAbbr, abbr.replace(/[^a-z0-9]/g, '')]));
+          for (const cand of candidates) {
+            if (entry) break;
+            try {
+              const res = await fetch(`/static/mm/${author}/${cand}.json`);
+              if (res.ok) {
+                entry = await res.json();
+                await saveMMToStore(cacheKey, entry);
+                break;
+              }
+            } catch(e) {}
+          }
+        }
+        if (badge) {
+          badge.className = entry ? 'mm-badge-cache ready' : 'mm-badge-cache ondemand';
+          badge.textContent = entry ? 'Ready' : 'N/A';
+        }
+        if (entry && typeof renderStructuredMMEntry === 'function') {
+          const label = author === 'phatak' ? 'Dr. S.R. Phatak — Materia Medica of Homeopathic Medicines' : "Cowperthwaite's 700 Red-Line Symptoms";
+          renderStructuredMMEntry(body, entry, label);
+        } else {
+          body.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b;">${author === 'phatak' ? 'Phatak' : 'Cowperthwaite'} entry not available for <strong>${escapeHtml(fullName)}</strong>.</div>`;
         }
       }
     }
@@ -5943,6 +5987,20 @@ function renderClarkeContent(container, entry) {
         <div class="modal-close" onclick="closeBookmarksModal()"><i class="fa-solid fa-xmark"></i></div>
       </div>
       <div id="bookmarks-modal-body" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
+    </div>
+  </div>
+
+  <!-- v1.2.0 MODAL: Organon of Medicine (294 Aphorisms) -->
+  <div class="modal-backdrop" id="organonModalBackdrop" style="display: none; z-index: 2000048;">
+    <div class="modal-box" style="max-width: 780px; width: 95%; max-height: 88vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-scroll" style="color: #1d4ed8;"></i> Organon of Medicine — Hahnemann (294 Aphorisms)</div>
+        <div class="modal-close" onclick="closeOrganonModal()"><i class="fa-solid fa-xmark"></i></div>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <input type="text" id="organon-search-input" oninput="renderOrganonList()" placeholder="Search aphorism # or keyword (e.g. 1, vital force, miasm, susceptibility)..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+      </div>
+      <div id="organon-modal-body" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
     </div>
   </div>
 
