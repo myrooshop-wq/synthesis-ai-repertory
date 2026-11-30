@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "docemr-clinic-sync"
+  },
+  "targets": {
+    "docemr-clinic-sync": {
+      "hosting": {
+        "synthesis": [
+          "synthesis-ai-repertory"
+        ]
+      }
+    }
+  }
+}
