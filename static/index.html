@@ -1339,6 +1339,7 @@
 
       <button class="btn btn-outline" onclick="openPatientsModal()" style="background: #f0fdf4; border-color: #bbf7d0; color: #166534; font-weight: 700;"><i class="fa-solid fa-users"></i> Patients</button>
       <button class="btn btn-outline" onclick="openFullAiChat()" style="background: #f0fdfa; border-color: #99f6e4; color: #0f766e; font-weight: 700;"><i class="fa-solid fa-comments"></i> AI Chat</button>
+      <button class="btn btn-outline" onclick="openBookmarksModal()" style="background: #fffbeb; border-color: #fde68a; color: #b45309; font-weight: 700;"><i class="fa-solid fa-star"></i> Bookmarks</button>
       <button class="btn btn-outline" onclick="openMMLibraryModal()" style="background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; font-weight: 600;"><i class="fa-solid fa-book-open-reader"></i> Materia Medica Library</button>
       <button class="btn btn-outline" onclick="openFirebaseAuthModal()" style="font-weight: 700; display: inline-flex; align-items: center; gap: 6px;"><span id="header-sync-light" style="width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; display: inline-block;"></span> <span id="header-auth-label">Login / Sync</span></button>
       <button class="btn btn-outline" onclick="openSettingsModal()"><i class="fa-solid fa-gear"></i> Gemini API Key</button>
@@ -1688,6 +1689,7 @@
           </div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
+          <button id="mmBookmarkBtn" type="button" onclick="if(typeof toggleRemedyBookmark==='function' && mmCurrentRemedy) toggleRemedyBookmark(mmCurrentRemedy.abbr, mmCurrentRemedy.fullName, this)" title="Bookmark this remedy" style="padding: 4px 10px; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid #fde68a; background: #fffbeb; color: #b45309; cursor: pointer;">☆</button>
           <button id="mmBackToLibBtn" onclick="backToMMLibrary()" style="display:none; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12px; font-weight: 600; border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; cursor: pointer;">
             <i class="fa-solid fa-arrow-left"></i> Library
           </button>
@@ -3404,7 +3406,8 @@ function cycleWeight(badge, id) {
               <span class="badge" style="background: #e2e8f0; font-size: 11px;">Score ${rem.total_score} (${rem.rubrics_covered}/${data.total_rubrics})</span>
             </div>
             <div style="font-size: 12px; color: var(--text-muted); font-style: italic; margin-bottom: 8px;">${rem.remedy_full}</div>
-            <button class="btn btn-outline" style="width: 100%; font-size: 12px; padding: 4px 8px;" onclick="selectSimilimum('${rem.remedy_abbreviation}', '${rem.remedy_full}')">
+            ${typeof renderRemedyRelationsHtml === 'function' ? renderRemedyRelationsHtml(rem.remedy_abbreviation, true) : ''}
+            <button class="btn btn-outline" style="width: 100%; font-size: 12px; padding: 4px 8px; margin-top: 6px;" onclick="selectSimilimum('${rem.remedy_abbreviation}', '${rem.remedy_full}')">
               <i class="fa-solid fa-check"></i> Prescribe ${rem.remedy_abbreviation}
             </button>
           `;
@@ -3588,6 +3591,21 @@ function cycleWeight(badge, id) {
         fullName: fullName,
         info: info
       };
+
+      const bmBtn = document.getElementById('mmBookmarkBtn');
+      if (bmBtn && typeof isRemedyBookmarked === 'function') {
+        bmBtn.innerHTML = isRemedyBookmarked(abbr) ? '★' : '☆';
+      }
+      const mmBodyEl = document.getElementById('mmModalBody');
+      let relEl = document.getElementById('mmRelationsBanner');
+      if (!relEl && mmBodyEl) {
+        relEl = document.createElement('div');
+        relEl.id = 'mmRelationsBanner';
+        mmBodyEl.parentNode.insertBefore(relEl, mmBodyEl);
+      }
+      if (relEl && typeof renderRemedyRelationsHtml === 'function') {
+        relEl.innerHTML = renderRemedyRelationsHtml(abbr, false);
+      }
 
       // Update tab availability badges for this specific remedy
       const bBoericke = document.getElementById('badge-boericke');
@@ -4824,7 +4842,10 @@ function renderClarkeContent(container, entry) {
         ${breadcrumbsHtml}
         ${replaceActionHtml}
         <div class="synthesis-book-page">
-          <div class="book-rubric-title">${data.rubric.path}</div>
+          <div class="book-rubric-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>${data.rubric.path}</span>
+            <button type="button" onclick="if(typeof toggleRubricBookmark==='function') toggleRubricBookmark(${data.rubric.id}, '${escapeQuotes(data.rubric.path)}', this)" style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:6px;border:1px solid #fde68a;background:#fffbeb;color:#b45309;cursor:pointer;text-transform:none;">${(typeof isRubricBookmarked==='function' && isRubricBookmarked(data.rubric.id)) ? '★ Bookmarked' : '☆ Bookmark'}</button>
+          </div>
           <div style="font-size: 12px; color: #64748b; margin-bottom: 10px; font-family: sans-serif; display: flex; align-items: center; gap: 8px;">
             <span style="font-weight: 700; color: #0f172a;">[${data.remedies.length} remedies recorded in Synthesis 9.1 / 2.0]</span>
             ${highlightRemedy ? `<span style="background: #fef08a; color: #854d0e; padding: 2px 8px; border-radius: 4px; font-weight: bold;">Target: ${highlightRemedy.toUpperCase()}</span>` : ''}
@@ -5911,6 +5932,17 @@ function renderClarkeContent(container, entry) {
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- v1.1.5 MODAL: Bookmarks (Rubrics & Remedies) -->
+  <div class="modal-backdrop" id="bookmarksModalBackdrop" style="display: none; z-index: 2000045;">
+    <div class="modal-box" style="max-width: 680px; width: 95%; max-height: 85vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-star" style="color: #d97706;"></i> OPD Bookmarks (Rubrics &amp; Remedies)</div>
+        <div class="modal-close" onclick="closeBookmarksModal()"><i class="fa-solid fa-xmark"></i></div>
+      </div>
+      <div id="bookmarks-modal-body" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
     </div>
   </div>
 

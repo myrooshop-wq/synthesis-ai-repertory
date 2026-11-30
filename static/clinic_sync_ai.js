@@ -35,6 +35,8 @@
       encounters: [],
       deletedPatientIds: [],
       deletedEncounterIds: [],
+      bookmarkedRubrics: [],
+      bookmarkedRemedies: [],
       clinic: {
         name: "Synthesis Homeopathy Clinic",
         doctor: docName,
@@ -181,6 +183,8 @@
       encounters: Array.isArray(appData.encounters) ? appData.encounters : [],
       deletedPatientIds: Array.isArray(appData.deletedPatientIds) ? appData.deletedPatientIds : [],
       deletedEncounterIds: Array.isArray(appData.deletedEncounterIds) ? appData.deletedEncounterIds : [],
+      bookmarkedRubrics: Array.isArray(appData.bookmarkedRubrics) ? appData.bookmarkedRubrics : [],
+      bookmarkedRemedies: Array.isArray(appData.bookmarkedRemedies) ? appData.bookmarkedRemedies : [],
       clinic: appData.clinic || {},
       settings: appData.settings || {},
       aiChats
@@ -224,6 +228,17 @@
 
     appData.patients = mergeById(appData.patients, incoming.patients, delPtSet);
     appData.encounters = mergeById(appData.encounters, incoming.encounters, delEncSet).filter(e => !delPtSet.has(e.patientId));
+
+    const mergeBookmarkList = (a, b, keyFn) => {
+      const m = new Map();
+      [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].forEach(x => {
+        const k = x && keyFn(x);
+        if (k) m.set(k, x);
+      });
+      return Array.from(m.values());
+    };
+    appData.bookmarkedRubrics = mergeBookmarkList(appData.bookmarkedRubrics, incoming.bookmarkedRubrics, x => String(x.id));
+    appData.bookmarkedRemedies = mergeBookmarkList(appData.bookmarkedRemedies, incoming.bookmarkedRemedies, x => String(x.abbr || "").toLowerCase());
 
     if (incoming.clinic && typeof incoming.clinic === "object") {
       appData.clinic = { ...(appData.clinic || {}), ...incoming.clinic };
@@ -1627,6 +1642,140 @@
     }
   };
 
+  // ============================================================================
+  // 6. BOOKMARKS (RUBRICS & REMEDIES) + REMEDY RELATIONSHIPS (v1.1.5)
+  // ============================================================================
+  let _relationshipsCache = null;
+
+  async function loadRelationships() {
+    if (_relationshipsCache) return _relationshipsCache;
+    try {
+      const res = await fetch("/static/mm/relationships.json");
+      if (res.ok) _relationshipsCache = await res.json();
+    } catch (e) {}
+    return _relationshipsCache || {};
+  }
+
+  window.getRemedyRelations = function (abbr) {
+    if (!_relationshipsCache || !abbr) return null;
+    const key = String(abbr).replace(/\.$/, "").trim().toLowerCase();
+    return _relationshipsCache[key] || null;
+  };
+
+  window.renderRemedyRelationsHtml = function (abbr, compact = false) {
+    const rel = window.getRemedyRelations(abbr);
+    if (!rel) return "";
+    const parts = [];
+    if (rel.complementary) parts.push(`<span style="color:#0f766e;"><strong>Complementary:</strong> ${esc(rel.complementary)}</span>`);
+    if (rel.follows_well) parts.push(`<span style="color:#1d4ed8;"><strong>Follows well:</strong> ${esc(rel.follows_well)}</span>`);
+    if (rel.antidotes) parts.push(`<span style="color:#b45309;"><strong>Antidotes:</strong> ${esc(rel.antidotes)}</span>`);
+    if (rel.inimical) parts.push(`<span style="color:#b91c1c;"><strong>⚠️ Inimical:</strong> ${esc(rel.inimical)}</span>`);
+    if (!compact && rel.compare) parts.push(`<span style="color:#475569;"><strong>Compare:</strong> ${esc(rel.compare)}</span>`);
+    if (parts.length === 0) return "";
+    if (compact) {
+      return `<div style="margin-top:6px;padding:6px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;line-height:1.45;display:flex;flex-direction:column;gap:2px;">${parts.slice(0, 3).join("")}</div>`;
+    }
+    return `<div style="margin-bottom:12px;padding:10px 12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;font-size:12.5px;line-height:1.5;display:flex;flex-direction:column;gap:4px;">
+      <div style="font-weight:800;color:#0f766e;font-size:12px;text-transform:uppercase;letter-spacing:0.4px;"><i class="fa-solid fa-link"></i> Classical Remedy Relationships</div>
+      ${parts.join("")}
+    </div>`;
+  };
+
+  window.isRubricBookmarked = function (id) {
+    return (appData.bookmarkedRubrics || []).some(r => String(r.id) === String(id));
+  };
+
+  window.toggleRubricBookmark = function (id, path, btnEl) {
+    if (!Array.isArray(appData.bookmarkedRubrics)) appData.bookmarkedRubrics = [];
+    const idx = appData.bookmarkedRubrics.findIndex(r => String(r.id) === String(id));
+    let active = false;
+    if (idx >= 0) {
+      appData.bookmarkedRubrics.splice(idx, 1);
+      showToast("Removed rubric from Bookmarks.", "info");
+    } else {
+      appData.bookmarkedRubrics.unshift({ id: Number(id), path: String(path || ""), addedAt: Date.now() });
+      active = true;
+      showToast("★ Rubric bookmarked!", "success");
+    }
+    saveData();
+    if (btnEl) btnEl.innerHTML = active ? "★ Bookmarked" : "☆ Bookmark";
+    if (document.getElementById("bookmarksModalBackdrop")?.style.display === "flex") renderBookmarksModal();
+  };
+
+  window.isRemedyBookmarked = function (abbr) {
+    const clean = String(abbr || "").replace(/\.$/, "").trim().toLowerCase();
+    return (appData.bookmarkedRemedies || []).some(r => String(r.abbr || "").toLowerCase() === clean);
+  };
+
+  window.toggleRemedyBookmark = function (abbr, fullName, btnEl) {
+    const clean = String(abbr || "").replace(/\.$/, "").trim().toLowerCase();
+    if (!clean) return;
+    if (!Array.isArray(appData.bookmarkedRemedies)) appData.bookmarkedRemedies = [];
+    const idx = appData.bookmarkedRemedies.findIndex(r => String(r.abbr || "").toLowerCase() === clean);
+    let active = false;
+    if (idx >= 0) {
+      appData.bookmarkedRemedies.splice(idx, 1);
+      showToast("Removed remedy from Bookmarks.", "info");
+    } else {
+      appData.bookmarkedRemedies.unshift({ abbr: clean, fullName: String(fullName || clean), addedAt: Date.now() });
+      active = true;
+      showToast(`★ ${clean.toUpperCase()} bookmarked!`, "success");
+    }
+    saveData();
+    if (btnEl) btnEl.innerHTML = active ? "★" : "☆";
+    if (document.getElementById("bookmarksModalBackdrop")?.style.display === "flex") renderBookmarksModal();
+  };
+
+  window.openBookmarksModal = function () {
+    renderBookmarksModal();
+    const m = document.getElementById("bookmarksModalBackdrop");
+    if (m) m.style.display = "flex";
+  };
+
+  window.closeBookmarksModal = function () {
+    const m = document.getElementById("bookmarksModalBackdrop");
+    if (m) m.style.display = "none";
+  };
+
+  function renderBookmarksModal() {
+    const body = document.getElementById("bookmarks-modal-body");
+    if (!body) return;
+    const rubs = appData.bookmarkedRubrics || [];
+    const rems = appData.bookmarkedRemedies || [];
+
+    const rubHtml = rubs.length === 0
+      ? `<div style="color:#64748b;font-size:12.5px;padding:10px 0;">No bookmarked rubrics yet. Tap <strong>☆ Bookmark</strong> inside any Synthesis Book Page to save one!</div>`
+      : rubs.map(r => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;background:#fff;">
+          <span style="font-size:12.5px;font-weight:700;color:#1e293b;cursor:pointer;flex:1;" onclick="closeBookmarksModal(); openSynthesisBookView(${Number(r.id)}, '', ${Number(r.id)})">${esc(r.path)}</span>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <button type="button" class="btn btn-primary" style="padding:4px 8px;font-size:11.5px;" onclick="if(typeof executeAddRubric==='function'){executeAddRubric(${Number(r.id)}, '${esc(r.path).replace(/'/g, "\\'")}'); closeBookmarksModal();}">+ Add</button>
+            <button type="button" class="btn btn-outline" style="padding:4px 7px;font-size:11.5px;color:#b91c1c;" onclick="toggleRubricBookmark(${Number(r.id)}, '')">✕</button>
+          </div>
+        </div>
+      `).join("");
+
+    const remHtml = rems.length === 0
+      ? `<div style="color:#64748b;font-size:12.5px;padding:10px 0;">No bookmarked remedies yet. Tap <strong>☆</strong> in any Materia Medica window to save one!</div>`
+      : rems.map(r => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;background:#fff;">
+          <span style="font-size:13px;font-weight:700;color:#0f766e;cursor:pointer;flex:1;" onclick="closeBookmarksModal(); openMateriaMedicaModal('${esc(r.abbr)}', '${esc(r.fullName).replace(/'/g, "\\'")}')">${esc(r.abbr.toUpperCase())} — <span style="color:#334155;font-weight:500;">${esc(r.fullName)}</span></span>
+          <button type="button" class="btn btn-outline" style="padding:4px 7px;font-size:11.5px;color:#b91c1c;" onclick="toggleRemedyBookmark('${esc(r.abbr)}', '')">✕</button>
+        </div>
+      `).join("");
+
+    body.innerHTML = `
+      <div style="margin-bottom:16px;">
+        <div style="font-weight:800;font-size:13px;color:#1d4ed8;margin-bottom:8px;">★ Bookmarked Rubrics (${rubs.length})</div>
+        ${rubHtml}
+      </div>
+      <div>
+        <div style="font-weight:800;font-size:13px;color:#0f766e;margin-bottom:8px;">★ Bookmarked Remedies (${rems.length})</div>
+        ${remHtml}
+      </div>
+    `;
+  }
+
   // Boot on DOM ready
   function bootClinicSyncModule() {
     // Register PWA Service Worker for full offline app shell + DB/MM caching
@@ -1640,6 +1789,7 @@
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
+    loadRelationships();
     loadLocalAppData();
     refreshAllClinicUI();
     if (hasPendingSyncFlag()) setHeaderSyncLight("pending");

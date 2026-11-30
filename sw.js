@@ -1,4 +1,4 @@
-const CACHE_NAME = 'synthesis-pwa-v113';
+const CACHE_NAME = 'synthesis-pwa-v115';
 const ASSETS = [
   '/',
   '/index.html',
@@ -7,7 +7,8 @@ const ASSETS = [
   '/static/sql-wasm.wasm',
   '/static/mm/remedy_index.json',
   '/static/mm/boericke.json',
-  '/static/mm/allen_keynotes.json'
+  '/static/mm/allen_keynotes.json',
+  '/static/mm/relationships.json'
 ];
 
 self.addEventListener('install', (e) => {
