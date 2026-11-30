@@ -10,7 +10,7 @@
       "**/node_modules/**",
       "*.py",
       "*.pyc",
-      "*.js",
+      "test_*.js",
       "*.css",
       "*.exe",
       "*.apk",
