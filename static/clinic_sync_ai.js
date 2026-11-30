@@ -1444,6 +1444,44 @@
     renderAiFsSidebar();
   };
 
+  function rankDiscoveredGeminiModels(modelsArray) {
+    if (!Array.isArray(modelsArray)) return [];
+    const valid = modelsArray
+      .filter(m => {
+        if (!m || !m.name) return false;
+        const methods = m.supportedGenerationMethods || [];
+        if (!methods.includes("generateContent")) return false;
+        const n = m.name.toLowerCase();
+        if (!n.includes("gemini")) return false;
+        if (/(embedding|aqa|imagen|veo|tts|audio|robotics|computer-use|vision-only)/.test(n)) return false;
+        if (n === "gemini-pro" || n === "models/gemini-pro" || n.includes("gemini-1.0")) return false;
+        return true;
+      })
+      .map(m => m.name.replace(/^models\//, ""));
+
+    const score = (name) => {
+      const n = name.toLowerCase();
+      if (n.includes("3.5-flash")) return 130;
+      if (n.includes("3.1-flash")) return 125;
+      if (n.includes("2.5-flash-lite")) return 120;
+      if (n.includes("2.0-flash-lite")) return 115;
+      if (n.includes("2.5-flash")) return 110;
+      if (n.includes("2.0-flash")) return 105;
+      if (n.includes("1.5-flash")) return 90;
+      return 50;
+    };
+    return valid.sort((a, b) => score(b) - score(a));
+  }
+
+  async function discoverGeminiModels(apiKey) {
+    const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+      headers: { "x-goog-api-key": apiKey }
+    });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return rankDiscoveredGeminiModels(data.models || []);
+  }
+
   window.sendFullAiChat = async function () {
     const fsIn = document.getElementById("ai-fs-input");
     if (!fsIn) return;
@@ -1461,49 +1499,70 @@
     }
 
     fsIn.value = "";
+    // Yield to browser paint to keep INP fast (<16ms) before updating DOM/storage
+    await new Promise(r => setTimeout(r, 0));
+
     window.toggleAiFsPatientPicker(false);
 
     const fsSendBtn = document.getElementById("ai-fs-send-btn");
     _aiChatState.messages.push({ role: "user", text: question || "(Attached report for analysis)", ts: Date.now() });
-    persistActiveAiThread();
     renderDashboardAiThread(true);
-    renderAiFsSidebar();
     if (fsSendBtn) { fsSendBtn.disabled = true; fsSendBtn.textContent = "Thinking..."; }
+    setTimeout(() => { persistActiveAiThread(); renderAiFsSidebar(); }, 0);
 
     try {
-      const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+      let cachedModel = localStorage.getItem("synthesis_gemini_working_model") || "";
+      let candidateModels = cachedModel ? [cachedModel] : [];
+      const fallbackList = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"];
+      fallbackList.forEach(m => { if (!candidateModels.includes(m)) candidateModels.push(m); });
+
       const ptContext = buildAiPatientContext(_aiChatState.patientIds);
       const historyText = _aiChatState.messages.slice(-13, -1).map(m => `${m.role === "user" ? "Doctor" : "AI"}: ${m.text}`).join("\n");
       const sysPrompt = `You are an expert Classical Homeopathic Physician & Repertory AI assistant inside Synthesis Homeopathy v1.1.0. Strictly use ONLY the provided patient records and never invent visits, dates, rubrics, or prescriptions. Give concise, clinically actionable homeopathic differential analysis (Kentian / Boericke / Clarke / Nash principles), potency/repetition insights, or lab report interpretation.`;
       const fullText = `${sysPrompt}\n\n${ptContext ? "CLINICAL CONTEXT:\n" + ptContext + "\n\n" : ""}${historyText ? "RECENT CONVERSATION:\n" + historyText + "\n\n" : ""}DOCTOR'S QUESTION: ${question || "Please analyze the attached report/image and summarize key clinical findings."}`;
       const parts = [{ text: fullText }, ..._aiChatState.files.map(f => ({ inlineData: { mimeType: f.mimeType, data: f.base64 } }))];
 
-      let reply = "";
-      let lastErr = null;
-      for (const model of models) {
-        try {
-          const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-          const resp = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 1400 } })
-          });
-          if (resp.ok) {
-            const data = await resp.json();
-            reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts.map(p => p.text || "").join("")) || "";
-            if (reply) break;
-          } else {
-            const errData = await resp.json().catch(() => ({}));
-            lastErr = new Error((errData.error && errData.error.message) || `Gemini HTTP ${resp.status}`);
+      async function tryModels(modelsToTry) {
+        let lastErr = null;
+        for (const model of modelsToTry) {
+          try {
+            const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+            const resp = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 1400 } })
+            });
+            if (resp.ok) {
+              const data = await resp.json();
+              const txt = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts.map(p => p.text || "").join("")) || "";
+              if (txt) {
+                localStorage.setItem("synthesis_gemini_working_model", model);
+                return { reply: txt, err: null };
+              }
+            } else {
+              const errData = await resp.json().catch(() => ({}));
+              lastErr = new Error((errData.error && errData.error.message) || `Gemini HTTP ${resp.status}`);
+            }
+          } catch (e) {
+            lastErr = e;
           }
-        } catch (e) {
-          lastErr = e;
+        }
+        return { reply: "", err: lastErr };
+      }
+
+      let res = await tryModels(candidateModels);
+      if (!res.reply) {
+        // Dynamically discover live models for this API key (same as DocEMR)
+        localStorage.removeItem("synthesis_gemini_working_model");
+        const discovered = await discoverGeminiModels(apiKey);
+        if (discovered.length > 0) {
+          res = await tryModels(discovered.slice(0, 4));
         }
       }
 
-      if (!reply) throw (lastErr || new Error("No response returned from Gemini"));
+      if (!res.reply) throw (res.err || new Error("No response returned from Gemini"));
 
-      _aiChatState.messages.push({ role: "assistant", text: reply.trim(), ts: Date.now() });
+      _aiChatState.messages.push({ role: "assistant", text: res.reply.trim(), ts: Date.now() });
       _aiChatState.files = [];
       renderAiChatChips();
       persistActiveAiThread();
