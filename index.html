@@ -1298,6 +1298,24 @@
       border: 1.5px solid #94a3b8 !important;
       box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.25) !important;
     }
+
+    /* v1.1.0 Full-Screen ChatGPT-Style Clinical AI Chat */
+    .ai-fs-overlay { position: fixed; inset: 0; z-index: 2000090; background: #ffffff; display: flex; width: 100vw; height: 100vh; overflow: hidden; }
+    .ai-fs-sidebar { width: 270px; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; flex-shrink: 0; height: 100%; }
+    .ai-fs-main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; background: #ffffff; }
+    .ai-fs-topbar { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #ffffff; }
+    .ai-fs-composer-wrap { padding: 12px 16px 16px 16px; border-top: 1px solid #e2e8f0; background: #ffffff; }
+    .ai-fs-composer { display: flex; align-items: flex-end; gap: 8px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 8px 10px; }
+    .ai-fs-composer textarea { flex: 1; border: none; background: transparent; outline: none; resize: none; font-family: inherit; font-size: 0.94rem; line-height: 1.45; max-height: 140px; min-height: 24px; color: #0f172a; }
+    .ai-fs-thread-item { padding: 9px 10px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; transition: background 0.15s ease; }
+    .ai-fs-thread-item:hover { background: #e2e8f0; }
+    .ai-fs-thread-item.active { background: #ccfbf1; border-color: #99f6e4; }
+    .ai-fs-mobile-only { display: none; }
+    @media (max-width: 768px) {
+      .ai-fs-mobile-only { display: inline-flex; }
+      .ai-fs-sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 10; transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: 4px 0 24px rgba(15,23,42,0.18); }
+      .ai-fs-sidebar.open { transform: translateX(0); }
+    }
 </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
@@ -1309,7 +1327,7 @@
     <div class="brand">
       <div class="brand-logo">S</div>
       <div>
-        <div class="brand-title">Synthesis English 2.0 — AI Repertory Engine</div>
+        <div class="brand-title">Synthesis English 2.0 — AI Repertory Engine <span style="font-size: 11px; background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 10px; font-weight: 800; vertical-align: middle; margin-left: 4px;">v1.1.0</span></div>
         <div class="brand-subtitle">180,386 Rubrics • 1.15 Million Remedy Links • Zero Hallucination Mode</div>
       </div>
     </div>
@@ -1319,7 +1337,10 @@
         <span id="dbStatusText">Initializing In-Browser DB...</span>
       </div>
 
+      <button class="btn btn-outline" onclick="openPatientsModal()" style="background: #f0fdf4; border-color: #bbf7d0; color: #166534; font-weight: 700;"><i class="fa-solid fa-users"></i> Patients</button>
+      <button class="btn btn-outline" onclick="openFullAiChat()" style="background: #f0fdfa; border-color: #99f6e4; color: #0f766e; font-weight: 700;"><i class="fa-solid fa-comments"></i> AI Chat</button>
       <button class="btn btn-outline" onclick="openMMLibraryModal()" style="background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; font-weight: 600;"><i class="fa-solid fa-book-open-reader"></i> Materia Medica Library</button>
+      <button class="btn btn-outline" onclick="openFirebaseAuthModal()" style="font-weight: 700; display: inline-flex; align-items: center; gap: 6px;"><span id="header-sync-light" style="width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; display: inline-block;"></span> <span id="header-auth-label">Login / Sync</span></button>
       <button class="btn btn-outline" onclick="openSettingsModal()"><i class="fa-solid fa-gear"></i> Gemini API Key</button>
       <button class="btn btn-outline" onclick="window.print()"><i class="fa-solid fa-print"></i> Print Rx</button>
       <button class="btn btn-primary" onclick="generatePrescription()"><i class="fa-solid fa-file-prescription"></i> Export to Rx</button>
@@ -1327,6 +1348,8 @@
   </header>
 
   <div class="container">
+    <!-- Active Patient Context Banner (v1.1.0) -->
+    <div id="activePatientBanner" class="card" style="padding: 10px 14px; margin-bottom: 14px; background: #f8fafc; border: 1px solid #cbd5e1;"></div>
     
     <!-- Step 1: Voice Dictation & Intake Board -->
     <div class="card">
@@ -1548,6 +1571,11 @@
           <label style="font-size: 13px; font-weight: 700;">Dosage / Repetition:</label>
           <input type="text" id="finalDosage" value="4 pills twice daily for 3 days" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); margin-top: 4px;">
         </div>
+      </div>
+      <div style="margin-top: 14px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+        <button type="button" class="btn btn-primary" onclick="saveCurrentCaseToPatient()" style="background: #0f766e; border-color: #0f766e; font-weight: 700;">
+          <i class="fa-solid fa-floppy-disk"></i> Save Case to Patient History
+        </button>
       </div>
     </div>
 
@@ -5700,5 +5728,196 @@ function renderClarkeContent(container, entry) {
       }
     }
 </script>
+
+  <!-- v1.1.0 MODAL: Firebase Auth & Cloud Sync (Ported from DocEMR) -->
+  <div class="modal-backdrop" id="firebase-auth-modal" style="display: none; z-index: 2000060;">
+    <div class="modal-box" style="max-width: 420px; width: 92%; padding: 0; overflow: hidden;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #0f766e, #0d9488); color: #ffffff; padding: 14px 18px; margin-bottom: 0;">
+        <div class="modal-title" style="color: #ffffff; font-size: 1.05rem;">☁️ Synthesis Account &amp; Cloud Sync</div>
+        <div class="modal-close" onclick="closeFirebaseAuthModal()" style="color: #ffffff;"><i class="fa-solid fa-xmark"></i></div>
+      </div>
+      <div style="padding: 18px;">
+        <div id="auth-signed-in-panel" style="display: none; text-align: center;">
+          <div id="auth-user-photo-wrap" style="margin-bottom: 10px;"></div>
+          <div id="auth-user-display" style="font-weight: 800; font-size: 1rem; color: #0f172a;"></div>
+          <div id="auth-user-email" style="font-size: 0.82rem; color: #64748b; margin-bottom: 14px;"></div>
+          <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="syncWithFirebaseCloud(true)">🔄 Sync Cloud Now</button>
+            <button type="button" class="btn btn-outline" onclick="switchGoogleAccountFirebase()" style="color: #0f766e; border-color: #0d9488; font-weight: 700;">🔁 Switch Account</button>
+            <button type="button" class="btn btn-outline" onclick="signOutFirebase()" style="color: #b91c1c; border-color: #fca5a5;">Sign Out (Local Mode)</button>
+          </div>
+        </div>
+        <div id="auth-signed-out-panel" style="text-align: center; padding: 6px 4px;">
+          <div style="width: 52px; height: 52px; margin: 0 auto 12px auto; border-radius: 14px; background: #f0fdfa; border: 1px solid #99f6e4; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">🩺</div>
+          <h4 style="margin: 0 0 6px 0; font-size: 1.05rem; color: #0f172a; font-weight: 800;">Sync Your Patients &amp; Cases</h4>
+          <p style="font-size: 0.84rem; color: #64748b; margin: 0 0 16px 0; line-height: 1.5;">
+            Sign in with Google or Email to keep your patient list, repertorisation history &amp; AI chats synced across devices.
+          </p>
+          <button type="button" id="btn-google-signin" onclick="signInWithGoogleFirebase()" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 12px; background: #ffffff; color: #1f2937; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 16px; font-size: 0.94rem; font-weight: 700; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.06);">
+            <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+            <span>Continue with Google</span>
+          </button>
+          <div style="margin: 14px 0 10px 0; font-size: 12px; color: #94a3b8; font-weight: 600;">OR SIGN IN WITH EMAIL</div>
+          <div style="display: flex; flex-direction: column; gap: 8px; text-align: left;">
+            <input type="email" id="auth-email-input" placeholder="Doctor Email" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+            <input type="password" id="auth-password-input" placeholder="Password (min 6 chars)" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="btn btn-primary" style="flex: 1;" onclick="signInWithEmailFirebase(false)">Sign In</button>
+              <button type="button" class="btn btn-outline" style="flex: 1;" onclick="signInWithEmailFirebase(true)">Create Account</button>
+            </div>
+          </div>
+          <div style="margin-top: 14px; border-top: 1px solid #f1f5f9; padding-top: 10px;">
+            <button type="button" class="btn btn-outline" onclick="closeFirebaseAuthModal()" style="border: none; color: #64748b; font-weight: 600;">Continue in Local Offline Mode</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.1.0 MODAL: Patients Directory -->
+  <div class="modal-backdrop" id="patientsModalBackdrop" style="display: none; z-index: 2000040;">
+    <div class="modal-box" style="max-width: 780px; width: 95%; max-height: 88vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-users" style="color: #16a34a;"></i> Patients &amp; Case Registry</div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 12.5px;" onclick="openPatientFormModal()">+ Register New Patient</button>
+          <div class="modal-close" onclick="closePatientsModal()"><i class="fa-solid fa-xmark"></i></div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
+        <button type="button" id="tab-active-patients" onclick="switchPatientsTab(false)" style="background: none; border: none; border-bottom: 2px solid #2563eb; padding: 8px 4px; font-weight: 700; font-size: 13px; cursor: pointer; color: #0f172a;">Active (<span id="count-active-patients">0</span>)</button>
+        <button type="button" id="tab-archived-patients" onclick="switchPatientsTab(true)" style="background: none; border: none; border-bottom: 2px solid transparent; padding: 8px 4px; font-weight: 700; font-size: 13px; cursor: pointer; color: #64748b;">Temp. Deleted (<span id="count-archived-patients">0</span>)</button>
+        <input type="text" id="patient-modal-filter" oninput="renderPatientsModalList()" placeholder="Search name, phone, MRN, allergy..." style="flex: 1; min-width: 180px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; margin-bottom: 6px;">
+      </div>
+      <div id="patients-cards-container" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
+    </div>
+  </div>
+
+  <!-- v1.1.0 MODAL: Add / Edit Patient Form -->
+  <div class="modal-backdrop" id="patientFormModalBackdrop" style="display: none; z-index: 2000050;">
+    <div class="modal-box" style="max-width: 500px; width: 94%;">
+      <div class="modal-header">
+        <div class="modal-title" id="pt-form-title">Register New Patient</div>
+        <div class="modal-close" onclick="closePatientFormModal()"><i class="fa-solid fa-xmark"></i></div>
+      </div>
+      <input type="hidden" id="pt-form-id">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
+        <div style="grid-column: span 2;">
+          <label style="font-weight: 700;">Full Name *</label>
+          <input type="text" id="pt-form-name" placeholder="Patient Full Name" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+        </div>
+        <div>
+          <label style="font-weight: 700;">Age (Years) *</label>
+          <input type="number" id="pt-form-age" placeholder="e.g. 34" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+        </div>
+        <div>
+          <label style="font-weight: 700;">Gender</label>
+          <select id="pt-form-gender" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-weight: 700;">Phone</label>
+          <input type="text" id="pt-form-phone" placeholder="Mobile number" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+        </div>
+        <div>
+          <label style="font-weight: 700;">Blood Group</label>
+          <select id="pt-form-blood" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+            <option value="Unknown">Unknown</option>
+            <option value="A+">A+</option><option value="A-">A-</option>
+            <option value="B+">B+</option><option value="B-">B-</option>
+            <option value="O+">O+</option><option value="O-">O-</option>
+            <option value="AB+">AB+</option><option value="AB-">AB-</option>
+          </select>
+        </div>
+        <div style="grid-column: span 2;">
+          <label style="font-weight: 700;">Known Allergies / Sensitivities</label>
+          <input type="text" id="pt-form-allergies" placeholder="e.g. Sulpha, Dust, None" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px;">
+        </div>
+        <div style="grid-column: span 2;">
+          <label style="font-weight: 700;">Constitutional / Past Medical History</label>
+          <textarea id="pt-form-history" rows="3" placeholder="Past illnesses, family history, miasmatic background, thermal state..." style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 3px; resize: vertical;"></textarea>
+        </div>
+      </div>
+      <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px;">
+        <button type="button" class="btn btn-outline" onclick="closePatientFormModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="savePatientForm()">Save Patient</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.1.0 MODAL: Patient Case History Timeline -->
+  <div class="modal-backdrop" id="patientHistoryModalBackdrop" style="display: none; z-index: 2000055;">
+    <div class="modal-box" style="max-width: 760px; width: 95%; max-height: 88vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div class="modal-title" id="pt-history-title">Patient Case History</div>
+        <div class="modal-close" onclick="closePatientHistoryModal()"><i class="fa-solid fa-xmark"></i></div>
+      </div>
+      <div id="pt-history-body" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
+    </div>
+  </div>
+
+  <!-- v1.1.0 MODAL: Full-Screen ChatGPT-Style Clinical AI Chat (Ported from DocEMR) -->
+  <div id="ai-chat-fullscreen-modal" class="ai-fs-overlay" style="display: none;">
+    <aside id="ai-fs-sidebar" class="ai-fs-sidebar">
+      <div style="padding: 14px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+        <button type="button" class="btn btn-primary" onclick="startNewGeneralAiChat()" style="flex: 1; justify-content: center; font-weight: 700; font-size: 13px;">+ New General Chat</button>
+        <button type="button" class="btn btn-outline ai-fs-mobile-only" onclick="toggleAiFsSidebar(false)" style="padding: 5px 9px;">✕</button>
+      </div>
+      <div style="padding: 10px 14px 4px 14px; font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Patient Chats (Latest First)</div>
+      <div id="ai-fs-thread-list" style="flex: 1; overflow-y: auto; padding: 6px 8px;"></div>
+    </aside>
+    <div class="ai-fs-main">
+      <div class="ai-fs-topbar">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+          <button type="button" class="btn btn-outline ai-fs-mobile-only" onclick="toggleAiFsSidebar()" style="padding: 5px 9px;">☰</button>
+          <div style="min-width: 0;">
+            <div id="ai-fs-title" style="font-weight: 800; font-size: 0.96rem; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">General Homeopathy AI</div>
+            <div id="ai-fs-subtitle" style="font-size: 0.74rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Patient-wise memory • Attach patients or lab reports</div>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <button type="button" class="btn btn-outline" onclick="toggleAiFsPatientPicker()" style="font-weight: 700; border-color: #0d9488; color: #0f766e; padding: 5px 10px; font-size: 12px;">+ Patients</button>
+          <button type="button" class="btn btn-outline" onclick="clearDashboardAiChat()" style="color: #64748b; padding: 5px 10px; font-size: 12px;">Clear</button>
+          <button type="button" class="btn btn-outline" onclick="closeFullAiChat()" style="font-weight: 800; padding: 5px 10px; font-size: 12px;">✕ Close</button>
+        </div>
+      </div>
+
+      <div id="ai-fs-patient-picker" style="display: none; background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 10px 16px; max-height: 200px; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+          <span style="font-size: 0.78rem; font-weight: 700; color: #0f766e;">Attach patient record(s) to this chat:</span>
+          <input type="text" id="ai-fs-patient-search" placeholder="Filter patients..." oninput="renderAiFsPatientPickerList()" style="flex: 1; min-width: 130px; max-width: 220px; padding: 4px 8px; font-size: 0.78rem; border: 1px solid #cbd5e1; border-radius: 6px; outline: none;">
+          <button type="button" class="btn btn-outline" style="padding: 3px 8px; font-size: 12px;" onclick="toggleAiFsPatientPicker(false)">Done</button>
+        </div>
+        <div id="ai-fs-patient-picker-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px;"></div>
+      </div>
+
+      <div id="ai-fs-messages-scroll" style="flex: 1; overflow-y: auto; padding: 20px 16px;">
+        <div id="ai-fs-messages" style="max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px;"></div>
+      </div>
+
+      <div class="ai-fs-composer-wrap">
+        <div style="max-width: 780px; margin: 0 auto; width: 100%;">
+          <div id="ai-fs-context-chips" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;"></div>
+          <div class="ai-fs-composer">
+            <input type="file" id="ai-chat-file-input" accept="image/*,application/pdf" multiple style="display: none;" onchange="handleAiChatFilesSelected(this)">
+            <button type="button" onclick="document.getElementById('ai-chat-file-input').click()" title="Attach lab report image or PDF" style="border: none; background: none; color: #475569; cursor: pointer; padding: 6px;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+            </button>
+            <textarea id="ai-fs-input" rows="1" placeholder="Ask Homeopathy AI... (Enter to send, Shift+Enter for new line)" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendFullAiChat();}"></textarea>
+            <button type="button" id="ai-fs-send-btn" class="btn btn-primary" onclick="sendFullAiChat()" style="border-radius: 10px; padding: 8px 14px; font-weight: 700;">➤ Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Compat SDKs (Offline-safe) + v1.1.0 Cloud Sync, Patients & AI Chat -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="/static/clinic_sync_ai.js"></script>
 </body>
 </html>
