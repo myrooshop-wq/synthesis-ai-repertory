@@ -47,9 +47,30 @@
 
   let appData = createFreshClinicData();
 
+  function getActiveUid() {
+    if (_fbUser && _fbUser.uid) return _fbUser.uid;
+    try { return localStorage.getItem("synthesis_last_uid") || ""; } catch (e) { return ""; }
+  }
+
   function getActiveStorageKey() {
-    if (_fbUser && _fbUser.uid) return `SYNTHESIS_DATA_${_fbUser.uid}`;
+    const uid = getActiveUid();
+    if (uid) return `SYNTHESIS_DATA_${uid}`;
     return "SYNTHESIS_DATA_LOCAL";
+  }
+
+  function setPendingSyncFlag(pending) {
+    const uid = getActiveUid();
+    if (!uid) return;
+    try {
+      if (pending) localStorage.setItem(`SYNTHESIS_PENDING_SYNC_${uid}`, "1");
+      else localStorage.removeItem(`SYNTHESIS_PENDING_SYNC_${uid}`);
+    } catch (e) {}
+  }
+
+  function hasPendingSyncFlag() {
+    const uid = getActiveUid();
+    if (!uid) return false;
+    try { return localStorage.getItem(`SYNTHESIS_PENDING_SYNC_${uid}`) === "1"; } catch (e) { return false; }
   }
 
   function loadLocalAppData() {
@@ -78,11 +99,17 @@
     try {
       localStorage.setItem(getActiveStorageKey(), JSON.stringify(appData));
     } catch (e) {}
-    if (!skipCloud && _fbUser && !_fbApplyingRemote) {
-      clearTimeout(_fbAutoSyncTimer);
-      _fbAutoSyncTimer = setTimeout(() => {
-        syncPushToFirebaseCloud();
-      }, 900);
+    if (!skipCloud && !_fbApplyingRemote) {
+      if (_fbUser && (typeof navigator === "undefined" || navigator.onLine)) {
+        setPendingSyncFlag(true);
+        clearTimeout(_fbAutoSyncTimer);
+        _fbAutoSyncTimer = setTimeout(() => {
+          syncPushToFirebaseCloud();
+        }, 900);
+      } else if (getActiveUid()) {
+        setPendingSyncFlag(true);
+        setHeaderSyncLight("pending");
+      }
     }
   }
 
@@ -253,10 +280,10 @@
         dot.style.background = "#22c55e";
         dot.style.boxShadow = "0 0 8px rgba(34,197,94,0.85)";
         dot.title = "Cloud Synced (" + new Date().toLocaleTimeString() + ")";
-      } else if (state === "syncing") {
+      } else if (state === "syncing" || state === "pending") {
         dot.style.background = "#f59e0b";
         dot.style.boxShadow = "0 0 8px rgba(245,158,11,0.85)";
-        dot.title = "Syncing with Cloud...";
+        dot.title = state === "pending" ? "Saved Offline — Will sync automatically when online" : "Syncing with Cloud...";
       } else {
         dot.style.background = "#94a3b8";
         dot.style.boxShadow = "none";
@@ -362,9 +389,11 @@
           throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
         }
         _fbLastPushedPayload = serialized;
+        setPendingSyncFlag(false);
         setHeaderSyncLight("synced");
       } catch (err) {
-        setHeaderSyncLight("offline");
+        setPendingSyncFlag(true);
+        setHeaderSyncLight(getActiveUid() ? "pending" : "offline");
         console.warn("Background cloud push error:", err);
       } finally {
         if (timer) clearTimeout(timer);
@@ -431,11 +460,12 @@
           }
         }
         _fbLastPushedPayload = serialized;
+        setPendingSyncFlag(false);
         setHeaderSyncLight("synced");
         const activeCount = (appData.patients || []).filter(p => !p.isArchived).length;
         if (manual) showToast(`☁️ Cloud Synced! (${activeCount} active patients, ${(appData.encounters || []).length} cases)`, "success");
       } catch (err) {
-        setHeaderSyncLight("offline");
+        setHeaderSyncLight(hasPendingSyncFlag() ? "pending" : "offline");
         if (manual) showToast("Cloud sync error: " + (err.message || "Offline"), "error");
       } finally {
         if (timer) clearTimeout(timer);
@@ -452,7 +482,22 @@
     if (_fbUser) saveUserProfileToFirestore(_fbUser);
     _fbLastPushedPayload = "";
 
+    try { localStorage.setItem("synthesis_last_uid", uid); } catch (e) {}
     loadLocalAppData();
+
+    // If user created patients/cases offline before signing in, merge them into this account
+    try {
+      const localGuestRaw = localStorage.getItem("SYNTHESIS_DATA_LOCAL");
+      if (localGuestRaw) {
+        const guest = JSON.parse(localGuestRaw);
+        if (guest && ((guest.patients && guest.patients.length) || (guest.encounters && guest.encounters.length))) {
+          window.mergeHarnessData(guest);
+          setPendingSyncFlag(true);
+        }
+        localStorage.removeItem("SYNTHESIS_DATA_LOCAL");
+      }
+    } catch (e) {}
+
     activePatientId = null;
     refreshAllClinicUI();
 
@@ -482,7 +527,10 @@
       window._synOnlineSyncBound = true;
       let _lastFocusSyncTs = 0;
       window.addEventListener("online", () => {
-        if (_fbUser) syncWithFirebaseCloud(false);
+        if (_fbUser) {
+          if (hasPendingSyncFlag()) showToast("🌐 Back online! Syncing offline changes to cloud...", "info");
+          syncWithFirebaseCloud(false);
+        }
       });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && _fbUser && (Date.now() - _lastFocusSyncTs > 10000)) {
@@ -618,6 +666,7 @@
     _fbUser = null;
     _fbLastPushedPayload = "";
     activePatientId = null;
+    try { localStorage.removeItem("synthesis_last_uid"); } catch (e) {}
     if (_fbAuth) await _fbAuth.signOut();
     loadLocalAppData();
     refreshAllClinicUI();
@@ -1580,8 +1629,20 @@
 
   // Boot on DOM ready
   function bootClinicSyncModule() {
+    // Register PWA Service Worker for full offline app shell + DB/MM caching
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
     loadLocalAppData();
     refreshAllClinicUI();
+    if (hasPendingSyncFlag()) setHeaderSyncLight("pending");
     initFirebaseHarness();
   }
 
